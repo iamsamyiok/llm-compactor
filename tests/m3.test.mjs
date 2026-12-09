@@ -57,7 +57,22 @@ const ok = (name, cond, detail) => {
 }
 
 // ---- 溢出联动集成: 真 llm-resilience + mock HTTP(首次溢出, 压缩后成功) ----
+// CI 兼容: llm-resilience 是本包的姊妹包而非依赖——本机有则测, 无则跳过(核心路径已由 mock 覆盖)
+let LLMShield = null;
+try {
+  ({ LLMShield } = await import("../../llm-shield/dist/esm/index.js"));
+  if (!LLMShield) throw new Error("missing");
+} catch {
+  try {
+    ({ LLMShield } = await import("llm-resilience"));
+  } catch {
+    LLMShield = null;
+  }
+}
 {
+  if (!LLMShield) {
+    console.log("  (跳过溢出联动集成: 未找到姊妹包 llm-resilience——CI 环境正常现象)");
+  } else {
   let reqCount = 0;
   let firstSize = 0, secondSize = 0;
   const server = http.createServer((req, res) => {
@@ -109,6 +124,7 @@ const ok = (name, cond, detail) => {
   ok("F3 重试请求确实变小", secondSize > 0 && secondSize < firstSize, `first=${firstSize} second=${secondSize}`);
   ok("F4 预压缩或溢出压缩发生了", Boolean(resp.compacted) || resp.overflowCompacted === true);
   server.close();
+  }
 }
 
 // ---- 评测集: 50 条合成工具密集转录 ----
